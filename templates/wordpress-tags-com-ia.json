@@ -1,0 +1,804 @@
+{
+  "name": "[TEMPLATE] Auto-Tag Blog Posts in WordPress with AI",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "options": {}
+      },
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": [
+        3260,
+        480
+      ]
+    },
+    {
+      "parameters": {},
+      "name": "Auto-fixing Output Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserAutofixing",
+      "typeVersion": 1,
+      "position": [
+        3460,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "name": "OpenAI Chat Model1",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": [
+        3360,
+        680
+      ]
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n\t\"tags\": [\"Germany\", \"Technology\", \"Workflow Automation\"]\n}"
+      },
+      "name": "Structured Output Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        3560,
+        760
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        }
+      },
+      "name": "RSS Feed Trigger",
+      "type": "n8n-nodes-base.rssFeedReadTrigger",
+      "typeVersion": 1,
+      "position": [
+        3140,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "name": "tag_ids",
+              "value": "={{ $json.tag_ids }}",
+              "type": "array"
+            },
+            {
+              "name": "title",
+              "value": "={{ $('MOCK article').item.json.title }}",
+              "type": "string"
+            },
+            {
+              "name": "content",
+              "value": "={{ $('MOCK article').item.json.content }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Return article details",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        4140,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "missing_tags",
+        "options": {
+          "destinationFieldName": "missing_tag"
+        }
+      },
+      "name": "Split Out",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        2200,
+        840
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "name": "Loop over articles",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1980,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "name": "SET initial record",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2200,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://example.com/wp-json/wp/v2/tags",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "wordpressApi",
+        "options": {}
+      },
+      "name": "GET WP tags",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2440,
+        440
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://example.com/wp-json/wp/v2/tags",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "wordpressApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "slug",
+              "value": "={{ $json.missing_tag }}"
+            },
+            {
+              "name": "name",
+              "value": "={{ $json.missing_tag.replaceAll(\"-\",\" \").toTitleCase() }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "POST WP tags",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2420,
+        840
+      ],
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "url": "https://example.com/wp-json/wp/v2/tags",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "wordpressApi",
+        "options": {}
+      },
+      "name": "GET updated WP tags",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2700,
+        840
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('SET initial record').first().json.tags.map(item => item.toLowerCase().replaceAll(\" \",\"-\")) }}",
+              "rightValue": "={{ $json.slug }}",
+              "operator": {
+                "type": "array",
+                "operation": "contains",
+                "rightType": "any"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Keep matches",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        2200,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "fieldsToAggregate": {
+          "fieldToAggregate": [
+            {
+              "fieldToAggregate": "id",
+              "renameField": true,
+              "outputFieldName": "tag_ids"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Combine tag_ids",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        2420,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "fieldsToAggregate": {
+          "fieldToAggregate": [
+            {
+              "fieldToAggregate": "slug",
+              "renameField": true,
+              "outputFieldName": "tags"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Combine slugs",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        2700,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.missing_tags }}",
+              "rightValue": "",
+              "operator": {
+                "type": "array",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "If",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2440,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "name": "title",
+              "value": "={{ $('RSS Feed Trigger').item.json.title }}",
+              "type": "string"
+            },
+            {
+              "name": "content",
+              "value": "={{ $('RSS Feed Trigger').item.json.content }}",
+              "type": "string"
+            },
+            {
+              "name": "categories",
+              "value": "={{ $('RSS Feed Trigger').item.json.categories }}",
+              "type": "array"
+            },
+            {
+              "name": "tags",
+              "value": "={{ $json.output.tags }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "MOCK article",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        3740,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const new_ary = $('SET initial record').first().json.tags.map(x => x.toLowerCase().replaceAll(\" \",\"-\")).filter(x => !$input.first().json.tags.includes(x))\n\nreturn {\"missing_tags\": new_ary};"
+      },
+      "name": "Return missing tags",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "title": "=Demo tagging post: {{ $json.title }}",
+        "additionalFields": {
+          "content": "=This is a post to demo automatic tagging a WordPress postvia n8n. The following content could be rewritten in full or part with commentary using AI.\n\n{{ $json.content }}"
+        }
+      },
+      "name": "Wordpress",
+      "type": "n8n-nodes-base.wordpress",
+      "typeVersion": 1,
+      "position": [
+        4360,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Demo Usage in Another Workflow (Tagging an article discovered with an RSS feed)",
+        "height": 1061.6563737812796,
+        "width": 1673.0029952487134,
+        "color": 7
+      },
+      "name": "Sticky Note1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3000,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Auto-Tag Posts in WordPress\n\nThis workflow allows you to hand off the responsibility of tagging content for WordPress to an AI Agent in n8n with no data entry required.",
+        "height": 1077.24135750937,
+        "width": 1243.102096674096,
+        "color": 7
+      },
+      "name": "Sticky Note2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1680,
+        198.96245932022566
+      ]
+    },
+    {
+      "parameters": {},
+      "name": "Demo Usage in Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        1780,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "siXUnQhJpCJ9rHzu",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {}
+      },
+      "name": "Auto-Tag Posts in WordPress",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        3940,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Copy this workflow\n\nYou can use it inline by removing the Called by Another Workflow trigger, or as-is as a subworkflow",
+        "height": 146.4958582739091,
+        "width": 256.62869115182394,
+        "color": 5
+      },
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2640,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "content": "Handing off tagging and categorization fully to AI lets you **put your WordPress account on autopilot** without a human-in-the-loop.\n\nIn this example the application is use-case agnostic, but with this workflow you can:\n1. Use AI to rewrite content with original thoughts and tags\n2. Ensure healthy information architecture on your site\n3. Quickly generate multivariate tag and category combinations for optimal SEO",
+        "height": 248.2919292392927,
+        "width": 409.8780943583022
+      },
+      "name": "Sticky Note3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3040,
+        980
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### To ensure data can be passed to subsequent nodes, make sure to select \"Run Once for Each Item\" if executing a subworkflow",
+        "height": 103.91486928512641,
+        "width": 369.61896876326364,
+        "color": 3
+      },
+      "name": "Sticky Note4",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3900,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## What's this? \nIf there are missing tags we create them in WP, otherwise we keep get them all from WP and keep the relevant ones.",
+        "width": 211.8330719827787,
+        "color": 6
+      },
+      "name": "Sticky Note5",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2640,
+        660
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## What's this? \nOne of the few potential failure points in this workflow, when checking for missing tags it's important that both the generated tags and the existing tags are in the same case (snake, dash, title).",
+        "height": 251.80401948434695,
+        "width": 174.33565557367925,
+        "color": 3
+      },
+      "name": "Sticky Note6",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1960,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## ! A note about cases !\nIf you want your tags to follow a different case than I am using (dash case for slug, title case for name), then you will need to update a few nodes in this workflow.",
+        "width": 285.2555025627061
+      },
+      "name": "Sticky Note7",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1600,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Ready for a challenge?\n\nMake this subworkflow executable for both categories and tags, accounting for different API calls to different endpoints.",
+        "width": 296.01271681531176,
+        "color": 5
+      },
+      "name": "Sticky Note8",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2600,
+        1200
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Template source\\nAttribution and original license are documented in `sources/THIRD_PARTY_NOTICES.md`.",
+        "height": 87.34661077350344,
+        "width": 244.3952545193282,
+        "color": 4
+      },
+      "name": "Sticky Note9",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4400,
+        1155.7364351382535
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Please provide 3-5 suitable tags for the following article:\n\n{{ $json.content }}\n\nTag Formatting Rules:\n1. Tags should be in title case",
+        "hasOutputParser": true
+      },
+      "name": "Generate tags for article",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.4,
+      "position": [
+        3360,
+        320
+      ]
+    }
+  ],
+  "connections": {
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Generate tags for article",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Auto-fixing Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Generate tags for article",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Auto-fixing Output Parser",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Auto-fixing Output Parser",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS Feed Trigger": {
+      "main": [
+        [
+          {
+            "node": "Generate tags for article",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Out": {
+      "main": [
+        [
+          {
+            "node": "POST WP tags",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop over articles": {
+      "main": [
+        [],
+        [
+          {
+            "node": "SET initial record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SET initial record": {
+      "main": [
+        [
+          {
+            "node": "GET WP tags",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET WP tags": {
+      "main": [
+        [
+          {
+            "node": "Combine slugs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST WP tags": {
+      "main": [
+        [
+          {
+            "node": "GET updated WP tags",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET updated WP tags": {
+      "main": [
+        [
+          {
+            "node": "Keep matches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep matches": {
+      "main": [
+        [
+          {
+            "node": "Combine tag_ids",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Combine slugs": {
+      "main": [
+        [
+          {
+            "node": "Return missing tags",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "GET updated WP tags",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Split Out",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MOCK article": {
+      "main": [
+        [
+          {
+            "node": "Auto-Tag Posts in WordPress",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Combine tag_ids": {
+      "main": [
+        [
+          {
+            "node": "Loop over articles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Return article details": {
+      "main": [
+        [
+          {
+            "node": "Wordpress",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Return missing tags": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Auto-Tag Posts in WordPress": {
+      "main": [
+        [
+          {
+            "node": "Return article details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Demo Usage in Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Loop over articles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate tags for article": {
+      "main": [
+        [
+          {
+            "node": "MOCK article",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

@@ -1,0 +1,302 @@
+{
+  "name": "Sales Call Analyzer - HubSpot Edition",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "REPLACE_ME"
+      },
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        250,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "// Extract call metadata from webhook payload\nreturn {\n  callId: $input.first().json.call_id,\n  recordingUrl: $input.first().json.recording_url,\n  contactEmail: $input.first().json.contact_email,\n  duration: $input.first().json.duration\n};"
+      },
+      "name": "Extract Call Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        450,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "transcription",
+        "operation": "create",
+        "mediaUrl": "={{$json.recordingUrl}}",
+        "language": "en"
+      },
+      "name": "Transcribe with Otter.ai",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        650,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "messages": {
+          "values": [
+            {
+              "content": "Analyze this sales call transcript. Extract: sentiment (positive/neutral/negative), deal stage (prospect/discovery/demo/negotiation/closing/closed-won/closed-lost), top 3 action items, buyer objections. Output as JSON.",
+              "role": "system"
+            },
+            {
+              "content": "={{$json.transcriptionText}}",
+              "role": "user"
+            }
+          ]
+        },
+        "temperature": 0.3
+      },
+      "name": "Analyze with OpenAI",
+      "type": "n8n-nodes-base.openai",
+      "typeVersion": 1,
+      "position": [
+        850,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "const analysis = JSON.parse($input.first().json.choices[0].message.content);\nreturn {\n  sentiment: analysis.sentiment,\n  dealStage: analysis.deal_stage,\n  actionItems: analysis.action_items,\n  objections: analysis.objections,\n  confidence: analysis.confidence_score || 0.75\n};"
+      },
+      "name": "Parse AI Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        1050,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "contact",
+        "operation": "search",
+        "filters": {
+          "filterType": "email",
+          "filterValue": "={{$json.contactEmail}}"
+        }
+      },
+      "name": "Find HubSpot Contact",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 1,
+      "position": [
+        1250,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "deal",
+        "operation": "update",
+        "dealId": "={{$json.dealId}}",
+        "updateFields": {
+          "dealstage": "={{$json.dealStage}}",
+          "notes_last_updated": "={{new Date().toISOString()}}",
+          "hs_analytics_last_touch_converting_campaign": "={{$json.sentiment}}"
+        }
+      },
+      "name": "Update HubSpot Deal",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 1,
+      "position": [
+        1450,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "task",
+        "operation": "create",
+        "text": "Follow up from {{$json.sentiment}} call with {{$json.contactEmail}}",
+        "taskType": "todo",
+        "taskPriority": "high",
+        "taskOwner": "{{$json.ownerEmail}}",
+        "taskDueDate": "={{new Date(Date.now() + 2*24*60*60*1000).toISOString().split('T')[0]}}"
+      },
+      "name": "Create Follow-Up Task",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 1,
+      "position": [
+        1450,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "spreadsheetId": "REPLACE_ME",
+        "range": "A1:G1",
+        "operation": "append",
+        "values": "={{[[{call_id: $json.callId, contact_email: $json.contactEmail, sentiment: $json.sentiment, deal_stage: $json.dealStage, confidence: $json.confidence, action_items: $json.actionItems.join('; '), timestamp: new Date().toISOString()}]]}}"
+      },
+      "name": "Log to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 2,
+      "position": [
+        1650,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "text": "📞 Call processed for {{$json.contactEmail}}\n• Sentiment: {{$json.sentiment}}\n• Deal Stage: {{$json.dealStage}}\n• Confidence: {{($json.confidence * 100).toFixed(0)}}%\n• Next Steps: {{$json.actionItems.join(', ')}}"
+      },
+      "name": "Send Slack Alert (Optional)",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [
+        1650,
+        450
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "// Handle low-confidence scores by flagging for review\nif ($input.first().json.confidence < 0.70) {\n  return { shouldReview: true, reason: 'Confidence below 70%' };\n}\nreturn { shouldReview: false };"
+      },
+      "name": "Check Confidence Score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        1050,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "spreadsheetId": "REPLACE_ME",
+        "range": "ErrorLog!A1",
+        "operation": "append",
+        "values": "={{[[{timestamp: new Date().toISOString(), call_id: $json.callId, error_type: $json.errorType, error_message: $json.errorMessage, node_failed: $json.failedNode}]]}}"
+      },
+      "name": "Log Error",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 2,
+      "position": [
+        1250,
+        600
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Extract Call Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Call Data": {
+      "main": [
+        [
+          {
+            "node": "Transcribe with Otter.ai",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribe with Otter.ai": {
+      "main": [
+        [
+          {
+            "node": "Analyze with OpenAI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze with OpenAI": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Response": {
+      "main": [
+        [
+          {
+            "node": "Check Confidence Score",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Find HubSpot Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find HubSpot Contact": {
+      "main": [
+        [
+          {
+            "node": "Update HubSpot Deal",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Create Follow-Up Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update HubSpot Deal": {
+      "main": [
+        [
+          {
+            "node": "Log to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Follow-Up Task": {
+      "main": [
+        [
+          {
+            "node": "Send Slack Alert (Optional)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log to Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Send Slack Alert (Optional)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false
+}
