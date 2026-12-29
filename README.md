@@ -135,3 +135,12 @@ O primeiro passo é um **diagnóstico de automação**: entender o processo, int
 *Templates sanitizados para estudar, adaptar e validar antes de operar.*
 
 </div>
+
+## NexIA Atlas OS
+
+- [Site publicado](https://nexia-atlas-os.bolt.host/)
+- [Catálogo](https://nexia-atlas-os.bolt.host/#catalogo)
+- [Estrutura e método](https://nexia-atlas-os.bolt.host/#estrutura-e-metodo)
+
+
+
